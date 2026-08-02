@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "UniFi Connect (DisplayCast Pro)",
+        "description": "Connect to your UniFi Connect controller to control DisplayCast Pro devices.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the controller.",
+      "invalid_auth": "Invalid authentication."
+    },
+    "abort": {
+      "already_configured": "This controller is already configured."
+    }
+  }
+}
