@@ -1,18 +1,28 @@
-"""Thin API client for the UniFi Connect / DisplayCast Pro controller.
+"""Client for the UniFi Connect controller API.
 
-This is a scaffold. The real client should talk to the UniFi Connect controller
-API and expose the DisplayCast Pro devices and their controls. All network
-access lives here so the coordinator and entities stay transport-agnostic.
+Talks to the UniFi Connect API exposed on a UniFi console:
+- Authenticate with ``POST /api/auth`` and capture the CSRF token.
+- List devices (with their ``shadow`` state) from
+  ``/proxy/connect/api/v2/devices?shadow=true``.
+- List playlists (media) from ``/proxy/connect/api/v2/playlists``.
+- Issue commands by PATCHing ``/proxy/connect/api/v2/devices/{id}/status`` with
+  the per-model action UUID (see ``ACTION_MAPS`` in const.py).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
-from aiohttp import ClientSession
+import aiohttp
 
-from .const import LOGGER
+from .const import ACTION_MAPS, LOGGER
+
+_LOGIN_PATHS = (
+    ("/api/auth/login", {"username": "{u}", "password": "{p}"}),
+    ("/api/auth", {"username": "{u}", "password": "{p}"}),
+)
+_HTTP_UNAUTHORIZED = 401
+_HTTP_FORBIDDEN = 403
 
 
 class UniFiConnectError(Exception):
@@ -27,68 +37,153 @@ class UniFiConnectConnectionError(UniFiConnectError):
     """Raised when the controller cannot be reached."""
 
 
-@dataclass
-class DisplayCastDevice:
-    """Represents a single UniFi DisplayCast Pro device."""
-
-    device_id: str
-    name: str
-    online: bool = False
-    raw: dict[str, Any] = field(default_factory=dict)
-
-
 class UniFiConnectClient:
-    """Minimal async client for the UniFi Connect controller."""
+    """Minimal async client for a UniFi Connect controller."""
 
-    def __init__(  # noqa: PLR0913
+    def __init__(
         self,
-        session: ClientSession,
         host: str,
-        port: int,
         username: str,
         password: str,
         *,
         verify_ssl: bool = False,
     ) -> None:
         """Initialize the client."""
-        self._session = session
-        self._host = host
-        self._port = port
+        self._base = f"https://{host}"
         self._username = username
         self._password = password
-        self._verify_ssl = verify_ssl
+        self._ssl: bool | None = None if verify_ssl else False
+        self._session: aiohttp.ClientSession | None = None
+        self._csrf: str | None = None
 
-    @property
-    def base_url(self) -> str:
-        """Return the base URL of the controller."""
-        return f"https://{self._host}:{self._port}"
+    async def async_close(self) -> None:
+        """Close the underlying HTTP session."""
+        if self._session is not None:
+            await self._session.close()
+            self._session = None
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self._csrf:
+            headers["X-Csrf-Token"] = self._csrf
+        return headers
 
     async def async_login(self) -> None:
-        """Authenticate against the controller.
-
-        TODO: Implement the real login handshake. Raise UniFiConnectAuthError on
-        bad credentials and UniFiConnectConnectionError on transport failures.
-        """
-        LOGGER.debug("async_login (stub) against %s", self.base_url)
-
-    async def async_get_devices(self) -> list[DisplayCastDevice]:
-        """Return the list of DisplayCast Pro devices.
-
-        TODO: Query the controller. For now returns a single fake device so the
-        media_player platform has something to render during development.
-        """
-        LOGGER.debug("async_get_devices (stub)")
-        return [
-            DisplayCastDevice(
-                device_id="displaycast-pro-demo",
-                name="DisplayCast Pro (demo)",
-                online=True,
+        """Authenticate against the controller and capture the CSRF token."""
+        if self._session is None:
+            self._session = aiohttp.ClientSession(
+                cookie_jar=aiohttp.CookieJar(unsafe=True)
             )
-        ]
 
-    async def async_send_command(self, device_id: str, command: str) -> None:
-        """Send a control command to a DisplayCast Pro device.
+        last_error: Exception | None = None
+        for path, template in _LOGIN_PATHS:
+            payload = {
+                key: value.format(u=self._username, p=self._password)
+                for key, value in template.items()
+            }
+            try:
+                async with self._session.post(
+                    f"{self._base}{path}", json=payload, ssl=self._ssl
+                ) as resp:
+                    if resp.status in (_HTTP_UNAUTHORIZED, _HTTP_FORBIDDEN):
+                        last_error = UniFiConnectAuthError("Invalid credentials")
+                        continue
+                    if resp.status >= 400:  # noqa: PLR2004
+                        last_error = UniFiConnectConnectionError(
+                            f"Login failed ({resp.status})"
+                        )
+                        continue
+                    token = resp.headers.get("X-Csrf-Token")
+                    if not token:
+                        with_body = await _safe_json(resp)
+                        token = (with_body or {}).get("csrfToken")
+                    self._csrf = token
+                    LOGGER.debug("UniFi Connect login OK via %s", path)
+                    return
+            except aiohttp.ClientError as err:
+                last_error = UniFiConnectConnectionError(str(err))
 
-        TODO: Implement real command dispatch (play/pause/source/etc.).
-        """
-        LOGGER.debug("async_send_command (stub): %s -> %s", device_id, command)
+        if isinstance(last_error, UniFiConnectError):
+            raise last_error
+        raise UniFiConnectConnectionError("All login attempts failed")
+
+    async def _request(
+        self, method: str, path: str, *, json: Any | None = None, _retry: bool = True
+    ) -> Any:
+        """Perform an authenticated request, re-logging in once on 401/403."""
+        if self._session is None:
+            await self.async_login()
+        assert self._session is not None  # noqa: S101
+
+        try:
+            async with self._session.request(
+                method,
+                f"{self._base}{path}",
+                json=json,
+                headers=self._headers(),
+                ssl=self._ssl,
+            ) as resp:
+                if resp.status in (_HTTP_UNAUTHORIZED, _HTTP_FORBIDDEN) and _retry:
+                    LOGGER.debug("UniFi Connect %s %s -> re-auth", method, path)
+                    await self.async_login()
+                    return await self._request(method, path, json=json, _retry=False)
+                if resp.status in (_HTTP_UNAUTHORIZED, _HTTP_FORBIDDEN):
+                    raise UniFiConnectAuthError(f"Unauthorized ({resp.status})")
+                if resp.status >= 400:  # noqa: PLR2004
+                    body = await resp.text()
+                    raise UniFiConnectConnectionError(
+                        f"{method} {path} failed ({resp.status}): {body[:200]}"
+                    )
+                return await _safe_json(resp)
+        except aiohttp.ClientError as err:
+            raise UniFiConnectConnectionError(str(err)) from err
+
+    async def async_get_devices(self) -> list[dict[str, Any]]:
+        """Return all Connect devices with their shadow state."""
+        body = await self._request(
+            "GET", "/proxy/connect/api/v2/devices?shadow=true"
+        )
+        if isinstance(body, dict) and isinstance(body.get("data"), list):
+            return body["data"]
+        if isinstance(body, list):
+            return body
+        return []
+
+    async def async_get_playlists(self) -> list[dict[str, Any]]:
+        """Return the Connect server's playlists / media."""
+        body = await self._request("GET", "/proxy/connect/api/v2/playlists")
+        if isinstance(body, dict) and isinstance(body.get("data"), list):
+            return body["data"]
+        if isinstance(body, list):
+            return body
+        return []
+
+    async def async_perform_action(
+        self,
+        device_id: str,
+        model: str,
+        action_name: str,
+        args: dict[str, Any] | None = None,
+    ) -> Any:
+        """Run a Connect action on a device by PATCHing its status endpoint."""
+        try:
+            action_id = ACTION_MAPS[model][action_name]
+        except KeyError as err:
+            msg = f"Action '{action_name}' is not supported for model '{model}'"
+            raise UniFiConnectError(msg) from err
+
+        payload = {"id": action_id, "name": action_name, "args": args or {}}
+        LOGGER.debug("UniFi Connect action %s on %s: %s", action_name, device_id, args)
+        return await self._request(
+            "PATCH",
+            f"/proxy/connect/api/v2/devices/{device_id}/status",
+            json=payload,
+        )
+
+
+async def _safe_json(resp: aiohttp.ClientResponse) -> Any:
+    """Return parsed JSON, or None if the body is empty/not JSON."""
+    try:
+        return await resp.json(content_type=None)
+    except (aiohttp.ContentTypeError, ValueError):
+        return None

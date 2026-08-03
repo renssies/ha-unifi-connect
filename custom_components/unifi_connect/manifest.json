@@ -1,6 +1,6 @@
 {
   "domain": "unifi_connect",
-  "name": "UniFi Connect (DisplayCast Pro)",
+  "name": "UniFi Connect",
   "codeowners": ["@renssies"],
   "config_flow": true,
   "dependencies": [],

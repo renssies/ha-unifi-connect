@@ -2,23 +2,53 @@
   "config": {
     "step": {
       "user": {
-        "title": "UniFi Connect (DisplayCast Pro)",
-        "description": "Connect to your UniFi Connect controller to control DisplayCast Pro devices.",
+        "title": "UniFi Connect",
+        "description": "Connect to your UniFi console to control UniFi Connect devices such as the DisplayCast Pro.",
         "data": {
           "host": "Host",
-          "port": "Port",
           "username": "Username",
           "password": "Password",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "host": "Hostname or IP address of the UniFi console running UniFi Connect.",
+          "verify_ssl": "Disable if the console uses a self-signed certificate."
         }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the controller.",
-      "invalid_auth": "Invalid authentication."
+      "cannot_connect": "Failed to connect to the UniFi console.",
+      "invalid_auth": "Invalid username or password.",
+      "unknown": "Unexpected error."
     },
     "abort": {
-      "already_configured": "This controller is already configured."
+      "already_configured": "This UniFi console is already configured."
+    }
+  },
+  "entity": {
+    "switch": {
+      "power": { "name": "Power" },
+      "auto_reload": { "name": "Auto reload" }
+    },
+    "number": {
+      "volume": { "name": "Volume" }
+    },
+    "select": {
+      "display_mode": {
+        "name": "Display mode",
+        "state": {
+          "web": "Web",
+          "media": "Media"
+        }
+      },
+      "media": { "name": "Media" }
+    },
+    "text": {
+      "url": { "name": "URL" }
+    },
+    "button": {
+      "reload": { "name": "Reload page" },
+      "restart": { "name": "Restart" }
     }
   }
 }
