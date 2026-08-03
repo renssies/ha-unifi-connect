@@ -53,10 +53,7 @@ ACTION_MAPS: dict[str, dict[str, str]] = {
         "rotate": "cac5cd87-0dab-4ebb-a6ed-ff99a6c571e5",  # args: {"scale": ...}
         "volume": "706b3ed5-f504-4390-9b8a-f9db7e65294b",  # args: {"value": int}
         "play": "cad6de47-3899-431e-a960-1511995aba3e",  # args: {"playlistId": ...}
-        # play_layout id is unverified (taken from supportedActions); if layout
-        # selection returns "action not found", replace it with the id the
-        # Connect web UI sends when assigning a layout.
-        "play_layout": "c17af3a0-0f5a-4731-8bab-9792010b6f08",  # args: {"layoutId"}
+        "play_layout": "cadc1ff7-4cbd-4b3a-a904-5acc28e82664",  # args: {"layoutId"}
         "stop": "674cbd11-c441-4317-9306-d55dbf3f3147",
         "reboot": "41d99474-e8bc-48a2-8dae-de09a136750c",
         "start_locating": "44154a1f-ef9f-4f0e-986a-428019fcb426",
