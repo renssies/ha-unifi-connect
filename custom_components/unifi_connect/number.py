@@ -9,8 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UniFiConnectConfigEntry
-from .const import ACTION_MAPS, DEFAULT_MAX_VOLUME
-from .entity import UniFiConnectEntity, device_model
+from .entity import UniFiConnectEntity, device_actions, volume_max
 
 
 async def async_setup_entry(
@@ -23,7 +22,7 @@ async def async_setup_entry(
     entities: list[NumberEntity] = [
         UniFiConnectVolumeNumber(coordinator, device)
         for device in coordinator.data.values()
-        if "volume" in ACTION_MAPS.get(device_model(device), {})
+        if "volume" in device_actions(device)
     ]
     async_add_entities(entities)
 
@@ -45,10 +44,8 @@ class UniFiConnectVolumeNumber(UniFiConnectEntity, NumberEntity):
 
     @property
     def native_max_value(self) -> float:
-        """Return the device's maximum volume (from its features)."""
-        device = self.device or {}
-        volume = (device.get("features") or {}).get("volume") or {}
-        return float(volume.get("max", DEFAULT_MAX_VOLUME))
+        """Return the device's maximum volume (from its action schema)."""
+        return float(volume_max(self.device or {}))
 
     @property
     def native_value(self) -> float | None:

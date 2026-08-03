@@ -4,16 +4,33 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import ACTION_MAPS, DEFAULT_MAX_VOLUME, DOMAIN
 from .coordinator import UniFiConnectCoordinator
 
 
 def device_model(device: dict[str, Any]) -> str:
     """Return the device's model key (e.g. ``UC-Cast-Pro``)."""
     return device.get("model") or (device.get("type") or {}).get("name") or ""
+
+
+def device_actions(device: dict[str, Any]) -> dict[str, str]:
+    """Return the ``{action_name: action_id}`` map for a device's model.
+
+    The status-endpoint action ids are per-model constants (the controller
+    rejects the ids advertised in ``type.category.supportedActions``), so they
+    are kept in ``ACTION_MAPS``.
+    """
+    return dict(ACTION_MAPS.get(device_model(device), {}))
+
+
+def volume_max(device: dict[str, Any]) -> int:
+    """Return the device's maximum volume (from features, else the default)."""
+    volume = (device.get("features") or {}).get("volume") or {}
+    return int(volume.get("max", DEFAULT_MAX_VOLUME))
 
 
 class UniFiConnectEntity(CoordinatorEntity[UniFiConnectCoordinator]):
@@ -60,7 +77,12 @@ class UniFiConnectEntity(CoordinatorEntity[UniFiConnectCoordinator]):
         self, action_name: str, args: dict[str, Any] | None = None
     ) -> None:
         """Run a Connect action on this device and refresh state."""
+        actions = device_actions(self.device) if self.device else {}
+        action_id = actions.get(action_name)
+        if action_id is None:
+            msg = f"UniFi Connect: unsupported action '{action_name}'"
+            raise HomeAssistantError(msg)
         await self.coordinator.client.async_perform_action(
-            self._device_id, self._model, action_name, args
+            self._device_id, action_id, action_name, args
         )
         await self.coordinator.async_request_refresh()

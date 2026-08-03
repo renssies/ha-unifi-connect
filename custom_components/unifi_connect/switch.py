@@ -10,8 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UniFiConnectConfigEntry
-from .const import ACTION_MAPS
-from .entity import UniFiConnectEntity, device_model
+from .entity import UniFiConnectEntity, device_actions
 
 
 async def async_setup_entry(
@@ -23,7 +22,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SwitchEntity] = []
     for device in coordinator.data.values():
-        actions = ACTION_MAPS.get(device_model(device), {})
+        actions = device_actions(device)
         if "display_on" in actions and "display_off" in actions:
             entities.append(UniFiConnectPowerSwitch(coordinator, device))
         if "enable_auto_reload" in actions and "disable_auto_reload" in actions:

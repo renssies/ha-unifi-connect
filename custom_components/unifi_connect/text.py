@@ -9,8 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UniFiConnectConfigEntry
-from .const import ACTION_MAPS
-from .entity import UniFiConnectEntity, device_model
+from .entity import UniFiConnectEntity, device_actions
 
 
 async def async_setup_entry(
@@ -23,7 +22,7 @@ async def async_setup_entry(
     entities: list[TextEntity] = [
         UniFiConnectUrlText(coordinator, device)
         for device in coordinator.data.values()
-        if "load_website" in ACTION_MAPS.get(device_model(device), {})
+        if "load_website" in device_actions(device)
     ]
     async_add_entities(entities)
 

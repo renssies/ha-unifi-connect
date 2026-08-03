@@ -9,8 +9,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UniFiConnectConfigEntry
-from .const import ACTION_MAPS, DISPLAY_MODE_OPTIONS, MODE_TO_RAW, RAW_TO_MODE
-from .entity import UniFiConnectEntity, device_model
+from .const import DISPLAY_MODE_OPTIONS, MODE_TO_RAW, RAW_TO_MODE
+from .entity import UniFiConnectEntity, device_actions
 
 
 async def async_setup_entry(
@@ -22,10 +22,10 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SelectEntity] = []
     for device in coordinator.data.values():
-        actions = ACTION_MAPS.get(device_model(device), {})
+        actions = device_actions(device)
         if "switch" in actions:
             entities.append(UniFiConnectModeSelect(coordinator, device))
-        if "play" in actions:
+        if "play" in actions or "play_layout" in actions:
             entities.append(UniFiConnectMediaSelect(coordinator, device))
     async_add_entities(entities)
 
@@ -90,15 +90,19 @@ class UniFiConnectMediaSelect(UniFiConnectEntity, SelectEntity):
         name = page.get("layout") or layout.get("name") or layout.get("id")
         return f"{self._folder_prefix(layout.get('folder'))}{name}"
 
-    def _content(self) -> dict[str, str]:
-        """Return an ordered ``{label: content_id}`` for playlists + layouts."""
-        items: dict[str, str] = {}
+    def _content(self) -> dict[str, tuple[str, str]]:
+        """Return ordered ``{label: (kind, content_id)}`` for playlists+layouts.
+
+        ``kind`` is ``"playlist"`` (played via ``play {playlistId}``) or
+        ``"layout"`` (played via ``play_layout {layoutId}``).
+        """
+        items: dict[str, tuple[str, str]] = {}
         for playlist in self.coordinator.playlists:
             if playlist.get("id"):
-                items[self._playlist_label(playlist)] = playlist["id"]
+                items[self._playlist_label(playlist)] = ("playlist", playlist["id"])
         for layout in self.coordinator.layouts:
             if layout.get("id"):
-                items[self._layout_label(layout)] = layout["id"]
+                items[self._layout_label(layout)] = ("layout", layout["id"])
         return items
 
     @property
@@ -108,15 +112,23 @@ class UniFiConnectMediaSelect(UniFiConnectEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        """Return the currently shown content, if any."""
-        content_id = self.shadow.get("playlistId")
-        for label, item_id in self._content().items():
-            if item_id == content_id:
+        """Return the currently shown content (playlist or layout), if any."""
+        playlist_id = self.shadow.get("playlistId")
+        layout_id = self.shadow.get("layoutId")
+        for label, (kind, item_id) in self._content().items():
+            if kind == "layout" and layout_id and item_id == layout_id:
+                return label
+            if kind == "playlist" and playlist_id and item_id == playlist_id:
                 return label
         return None
 
     async def async_select_option(self, option: str) -> None:
         """Start showing the selected content."""
-        content_id = self._content().get(option)
-        if content_id is not None:
-            await self._async_action("play", {"playlistId": content_id})
+        item = self._content().get(option)
+        if item is None:
+            return
+        kind, item_id = item
+        if kind == "layout":
+            await self._async_action("play_layout", {"layoutId": item_id})
+        else:
+            await self._async_action("play", {"playlistId": item_id})

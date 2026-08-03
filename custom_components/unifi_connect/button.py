@@ -9,8 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UniFiConnectConfigEntry
-from .const import ACTION_MAPS
-from .entity import UniFiConnectEntity, device_model
+from .entity import UniFiConnectEntity, device_actions
 
 
 async def async_setup_entry(
@@ -22,7 +21,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[ButtonEntity] = []
     for device in coordinator.data.values():
-        actions = ACTION_MAPS.get(device_model(device), {})
+        actions = device_actions(device)
         if "refresh_website" in actions:
             entities.append(UniFiConnectReloadButton(coordinator, device))
         if "reboot" in actions:

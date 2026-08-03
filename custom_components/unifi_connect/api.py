@@ -15,7 +15,7 @@ from typing import Any
 
 import aiohttp
 
-from .const import ACTION_MAPS, LOGGER
+from .const import LOGGER
 
 _LOGIN_PATHS = (
     ("/api/auth/login", {"username": "{u}", "password": "{p}"}),
@@ -173,17 +173,11 @@ class UniFiConnectClient:
     async def async_perform_action(
         self,
         device_id: str,
-        model: str,
+        action_id: str,
         action_name: str,
         args: dict[str, Any] | None = None,
     ) -> Any:
         """Run a Connect action on a device by PATCHing its status endpoint."""
-        try:
-            action_id = ACTION_MAPS[model][action_name]
-        except KeyError as err:
-            msg = f"Action '{action_name}' is not supported for model '{model}'"
-            raise UniFiConnectError(msg) from err
-
         payload = {"id": action_id, "name": action_name, "args": args or {}}
         LOGGER.debug("UniFi Connect action %s on %s: %s", action_name, device_id, args)
         return await self._request(
