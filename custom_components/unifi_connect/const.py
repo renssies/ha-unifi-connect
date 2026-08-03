@@ -36,7 +36,8 @@ DISPLAY_MODE_OPTIONS = [MODE_WEB, MODE_MEDIA]
 MODE_TO_RAW = {MODE_WEB: "web", MODE_MEDIA: "digitalSignage"}
 RAW_TO_MODE = {raw: mode for mode, raw in MODE_TO_RAW.items()}
 
-DEFAULT_MAX_VOLUME = 100
+# DisplayCast Pro reports no volume feature range; its volume scale is 0-40.
+DEFAULT_MAX_VOLUME = 40
 
 # Per-model action-name -> action UUID maps. Commands are sent by PATCHing the
 # device's /status endpoint with the resolved UUID (see api.perform_action).

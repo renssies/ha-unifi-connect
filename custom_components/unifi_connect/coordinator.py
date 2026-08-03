@@ -29,6 +29,8 @@ class UniFiConnectCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         )
         self.client = client
         self.playlists: list[dict[str, Any]] = []
+        self.layouts: list[dict[str, Any]] = []
+        self.folders: dict[str, str] = {}
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
         """Fetch devices (keyed by id) and refresh the playlist list."""
@@ -39,10 +41,17 @@ class UniFiConnectCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         except UniFiConnectError as err:
             raise UpdateFailed(str(err)) from err
 
-        # Playlists are secondary; keep the last list if this call fails.
+        # Content lists are secondary; keep the last values if a call fails.
         try:
             self.playlists = await self.client.async_get_playlists()
+            self.layouts = await self.client.async_get_layouts()
+            folders = await self.client.async_get_folders()
+            self.folders = {
+                folder["id"]: folder.get("name", "")
+                for folder in folders
+                if folder.get("id")
+            }
         except UniFiConnectError as err:
-            LOGGER.debug("Failed to refresh playlists: %s", err)
+            LOGGER.debug("Failed to refresh Connect content: %s", err)
 
         return {device["id"]: device for device in devices if device.get("id")}

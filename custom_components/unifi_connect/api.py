@@ -151,7 +151,19 @@ class UniFiConnectClient:
 
     async def async_get_playlists(self) -> list[dict[str, Any]]:
         """Return the Connect server's playlists / media."""
-        body = await self._request("GET", "/proxy/connect/api/v2/playlists")
+        return await self._get_collection("/proxy/connect/api/v2/playlists")
+
+    async def async_get_layouts(self) -> list[dict[str, Any]]:
+        """Return the Connect server's layouts."""
+        return await self._get_collection("/proxy/connect/api/v2/layouts")
+
+    async def async_get_folders(self) -> list[dict[str, Any]]:
+        """Return the Connect server's content folders."""
+        return await self._get_collection("/proxy/connect/api/v2/folders")
+
+    async def _get_collection(self, path: str) -> list[dict[str, Any]]:
+        """GET a Connect collection endpoint and return its ``data`` list."""
+        body = await self._request("GET", path)
         if isinstance(body, dict) and isinstance(body.get("data"), list):
             return body["data"]
         if isinstance(body, list):

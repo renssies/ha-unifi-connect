@@ -55,7 +55,11 @@ class UniFiConnectModeSelect(UniFiConnectEntity, SelectEntity):
 
 
 class UniFiConnectMediaSelect(UniFiConnectEntity, SelectEntity):
-    """Selects the media/playlist to show from the Connect server (media mode)."""
+    """Selects the content (media, playlist or layout) to show (media mode).
+
+    Combines the Connect server's playlists/media and layouts into one list,
+    each label prefixed with its folder (when it has one).
+    """
 
     _attr_translation_key = "media"
     _attr_name = "Media"
@@ -66,34 +70,53 @@ class UniFiConnectMediaSelect(UniFiConnectEntity, SelectEntity):
         super().__init__(coordinator, device)
         self._attr_unique_id = f"{self._device_id}-media"
 
-    @staticmethod
-    def _label(playlist: dict[str, Any]) -> str:
-        """Build a human-readable label for a playlist / media item."""
-        name = playlist.get("name") or ""
-        contents = playlist.get("contents") or []
-        if (playlist.get("type") or "").upper() == "MEDIA" and contents:
-            asset = (contents[0] or {}).get("asset") or {}
-            if asset.get("name"):
-                return f"Media: {asset['name']}"
-        return name or playlist.get("id") or "unknown"
+    def _folder_prefix(self, folder_id: str | None) -> str:
+        """Return ``"<folder> / "`` for a folder id, or an empty string."""
+        name = self.coordinator.folders.get(folder_id or "")
+        return f"{name} / " if name and name != "/" else ""
+
+    def _playlist_label(self, item: dict[str, Any]) -> str:
+        """Label a playlist/media item (MEDIA names come from the asset)."""
+        if (item.get("type") or "").upper() == "MEDIA":
+            asset = ((item.get("contents") or [{}])[0] or {}).get("asset") or {}
+            name = asset.get("name") or item.get("name") or item.get("id")
+        else:
+            name = item.get("name") or item.get("id")
+        return f"{self._folder_prefix(item.get('folder'))}{name}"
+
+    def _layout_label(self, layout: dict[str, Any]) -> str:
+        """Label a layout (name lives in metadata.page.layout)."""
+        page = (layout.get("metadata") or {}).get("page") or {}
+        name = page.get("layout") or layout.get("name") or layout.get("id")
+        return f"{self._folder_prefix(layout.get('folder'))}{name}"
+
+    def _content(self) -> dict[str, str]:
+        """Return an ordered ``{label: content_id}`` for playlists + layouts."""
+        items: dict[str, str] = {}
+        for playlist in self.coordinator.playlists:
+            if playlist.get("id"):
+                items[self._playlist_label(playlist)] = playlist["id"]
+        for layout in self.coordinator.layouts:
+            if layout.get("id"):
+                items[self._layout_label(layout)] = layout["id"]
+        return items
 
     @property
     def options(self) -> list[str]:
-        """Return the available media/playlist labels."""
-        return [self._label(playlist) for playlist in self.coordinator.playlists]
+        """Return the available content labels."""
+        return list(self._content())
 
     @property
     def current_option(self) -> str | None:
-        """Return the currently playing media/playlist, if any."""
-        playlist_id = self.shadow.get("playlistId")
-        for playlist in self.coordinator.playlists:
-            if playlist.get("id") == playlist_id:
-                return self._label(playlist)
+        """Return the currently shown content, if any."""
+        content_id = self.shadow.get("playlistId")
+        for label, item_id in self._content().items():
+            if item_id == content_id:
+                return label
         return None
 
     async def async_select_option(self, option: str) -> None:
-        """Start playing the selected media/playlist."""
-        for playlist in self.coordinator.playlists:
-            if self._label(playlist) == option:
-                await self._async_action("play", {"playlistId": playlist.get("id")})
-                return
+        """Start showing the selected content."""
+        content_id = self._content().get(option)
+        if content_id is not None:
+            await self._async_action("play", {"playlistId": content_id})
