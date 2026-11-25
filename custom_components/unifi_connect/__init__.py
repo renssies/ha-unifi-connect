@@ -53,7 +53,7 @@ async def async_setup_entry(
         await client.async_close()
         raise ConfigEntryNotReady(str(err)) from err
 
-    coordinator = UniFiConnectCoordinator(hass, client)
+    coordinator = UniFiConnectCoordinator(hass, entry, client)
     try:
         await coordinator.async_config_entry_first_refresh()
     except Exception:

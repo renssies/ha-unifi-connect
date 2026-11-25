@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -19,11 +20,14 @@ from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
 class UniFiConnectCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     """Polls the controller and keeps device + playlist state up to date."""
 
-    def __init__(self, hass: HomeAssistant, client: UniFiConnectClient) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: UniFiConnectClient
+    ) -> None:
         """Initialize the coordinator."""
         super().__init__(
             hass,
             LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=UPDATE_INTERVAL,
         )

@@ -23,6 +23,9 @@ _LOGIN_PATHS = (
 )
 _HTTP_UNAUTHORIZED = 401
 _HTTP_FORBIDDEN = 403
+# Keep these short: an unreachable console must not hold up Home Assistant's
+# startup (the config entry retries setup in the background instead).
+_TIMEOUT = aiohttp.ClientTimeout(total=15, sock_connect=5)
 
 
 class UniFiConnectError(Exception):
@@ -72,7 +75,7 @@ class UniFiConnectClient:
         """Authenticate against the controller and capture the CSRF token."""
         if self._session is None:
             self._session = aiohttp.ClientSession(
-                cookie_jar=aiohttp.CookieJar(unsafe=True)
+                cookie_jar=aiohttp.CookieJar(unsafe=True), timeout=_TIMEOUT
             )
 
         last_error: Exception | None = None
@@ -100,8 +103,12 @@ class UniFiConnectClient:
                     self._csrf = token
                     LOGGER.debug("UniFi Connect login OK via %s", path)
                     return
-            except aiohttp.ClientError as err:
-                last_error = UniFiConnectConnectionError(str(err))
+            except (aiohttp.ClientError, TimeoutError) as err:
+                # Transport-level failure: the console itself is unreachable, so
+                # trying the next login path would only wait for another timeout.
+                raise UniFiConnectConnectionError(
+                    f"Cannot reach {self._base}: {err or type(err).__name__}"
+                ) from err
 
         if isinstance(last_error, UniFiConnectError):
             raise last_error
@@ -135,8 +142,10 @@ class UniFiConnectClient:
                         f"{method} {path} failed ({resp.status}): {body[:200]}"
                     )
                 return await _safe_json(resp)
-        except aiohttp.ClientError as err:
-            raise UniFiConnectConnectionError(str(err)) from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise UniFiConnectConnectionError(
+                f"{method} {path} failed: {err or type(err).__name__}"
+            ) from err
 
     async def async_get_devices(self) -> list[dict[str, Any]]:
         """Return all Connect devices with their shadow state."""

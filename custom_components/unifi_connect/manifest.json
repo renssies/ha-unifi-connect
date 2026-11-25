@@ -1,13 +1,15 @@
 {
   "domain": "unifi_connect",
   "name": "UniFi Connect",
+  "categories": ["media_entertainment.tv_streaming"],
   "codeowners": ["@renssies"],
   "config_flow": true,
+  "connectivity": ["network"],
   "dependencies": [],
   "documentation": "https://github.com/renssies/ha-unifi-connect",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/renssies/ha-unifi-connect/issues",
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
