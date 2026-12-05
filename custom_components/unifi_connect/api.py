@@ -37,7 +37,11 @@ class UniFiConnectAuthError(UniFiConnectError):
 
 
 class UniFiConnectConnectionError(UniFiConnectError):
-    """Raised when the controller cannot be reached."""
+    """Raised when the controller cannot be reached or rejects a request."""
+
+
+class UniFiConnectUnreachableError(UniFiConnectConnectionError):
+    """Raised on transport failures: the controller did not answer at all."""
 
 
 class UniFiConnectClient:
@@ -106,7 +110,7 @@ class UniFiConnectClient:
             except (aiohttp.ClientError, TimeoutError) as err:
                 # Transport-level failure: the console itself is unreachable, so
                 # trying the next login path would only wait for another timeout.
-                raise UniFiConnectConnectionError(
+                raise UniFiConnectUnreachableError(
                     f"Cannot reach {self._base}: {err or type(err).__name__}"
                 ) from err
 
@@ -143,7 +147,7 @@ class UniFiConnectClient:
                     )
                 return await _safe_json(resp)
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise UniFiConnectConnectionError(
+            raise UniFiConnectUnreachableError(
                 f"{method} {path} failed: {err or type(err).__name__}"
             ) from err
 

@@ -9,10 +9,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+try:  # Home Assistant 2026.12+: logged at info level instead of error.
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # pragma: no cover - older Home Assistant
+    UpdateFailedUnreachable = UpdateFailed
+
 from .api import (
     UniFiConnectAuthError,
     UniFiConnectClient,
     UniFiConnectError,
+    UniFiConnectUnreachableError,
 )
 from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
 
@@ -42,6 +48,8 @@ class UniFiConnectCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             devices = await self.client.async_get_devices()
         except UniFiConnectAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
+        except UniFiConnectUnreachableError as err:
+            raise UpdateFailedUnreachable(str(err)) from err
         except UniFiConnectError as err:
             raise UpdateFailed(str(err)) from err
 
